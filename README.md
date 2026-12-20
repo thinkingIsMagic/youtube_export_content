@@ -1,58 +1,149 @@
-# Video Study
+# Video Study · YouTube 音频提取与本地转写
 
-把 YouTube 频道或单条视频整理成可搜索、可回放的音频转写资料库。默认输出保留原话、时间码、视频 ID 和来源链接。研究主题由使用者选择。
+给一个 YouTube 视频或频道链接，Video Study 会**只下载音轨**，在本机用 Whisper 将语音转成带时间戳的文字。即使视频没有字幕，也能生成字幕文件和可检索的数据集。
+
+如果你想在几十期访谈里找到某句话，可以搜索转写文本，点击同一条记录里的链接，直接回到原视频对应的秒数。
+
+| 你想做什么 | 打开哪个文件 |
+| --- | --- |
+| 听原声，离线核对一句话 | `audio/` 下的音频文件 |
+| 在播放器里加载字幕 | `transcripts/` 下的 SRT 字幕文件 |
+| 跨视频搜索，或交给脚本和 AI 分析 | `index/segments.jsonl` |
+| 查看频道里哪些视频已经转写 | `index/index.md` |
+
+> 工具只处理声音。画面中的聊天截图、板书、未念出的字幕和人物动作不会进入转写稿。它也不会自动区分说话人或生成内容总结。
 
 ## 快速开始
 
-已配置好的 Mac 可直接双击 `run.command`。输入频道链接更新目录，输入已有频道名可离线重建索引。输入具体视频 ID 转写选集，输入 `all` 处理目录内全部视频。每次只对同一个频道运行一个任务。
+以下以装有 [Homebrew](https://brew.sh/) 的 macOS 为例。需要 Python 3.10 或更高版本。下载音轨和模型需要联网，语音识别在本地运行，无需 API Key。
 
-新环境需要 Python 3.10+、yt-dlp、FFmpeg（含 ffprobe）、whisper.cpp 的 whisper-cli 和多语言模型。YouTube 下载建议配合 Deno。Python 代码只使用标准库。以下示例适用于已安装 Homebrew 的 Mac，在代码目录中执行。
+### 1. 安装工具
 
 ```bash
-brew install python yt-dlp ffmpeg whisper-cpp deno
-mkdir -p "$HOME/Library/Application Support/VideoStudy/runtime"
-curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin \
-  -o "$HOME/Library/Application Support/VideoStudy/runtime/turbo.bin"
-python3 -m videostudy --help
+git clone https://github.com/thinkingIsMagic/youtube_export_content.git
+cd youtube_export_content
+brew install python yt-dlp deno ffmpeg whisper.cpp
 ```
 
-程序优先查找上述 runtime 目录中的 whisper-cli 和 yt_dlp 模块，缺少时从 PATH 调用外部程序。可通过 VIDEOSTUDY_RUNTIME 指定运行环境，通过 VIDEOSTUDY_MODEL 指定已有模型文件。首次设置时请检查 ffmpeg、ffprobe 与 whisper-cli 能否在终端中运行。
+### 2. 下载一次语音模型
 
-## 命令行
-
-以下链接和频道名为占位示例。命令行传入单条视频 URL 时只处理该条，已保存的频道数据保留。
+下面使用 [Whisper large-v3-turbo 多语言量化模型](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-large-v3-turbo-q5_0.bin)，约 547 MiB。多个频道可以共用。
 
 ```bash
+runtime="$HOME/Library/Application Support/VideoStudy/runtime"
+mkdir -p "$runtime"
+curl -fL --retry 3 \
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin \
+  -o "$runtime/turbo.bin"
+```
+
+已有兼容 [whisper.cpp](https://formulae.brew.sh/formula/whisper.cpp) 的模型时，可以跳过下载，用环境变量 `VIDEOSTUDY_MODEL` 指定模型文件的绝对路径。
+
+### 3. 转写第一条视频
+
+在仓库根目录运行下面的命令，试试 19 秒的 [Me at the zoo](https://www.youtube.com/watch?v=jNQXAC9IVRw)。换成其他视频时，保留网址两侧的引号。
+
+```bash
+python3 -m videostudy run 'https://www.youtube.com/watch?v=jNQXAC9IVRw' --bundle
+```
+
+首次在空目录里运行，终端会打印输出路径和转写进度。例如 `1/1 transcribed, 4 cues` 表示目录里有 1 条视频，已生成转写稿，共 4 条字幕。分段数量会随模型和音频变化。
+
+也可以在 Finder 中双击 `run.command`，按提示输入链接、频道名和视频 ID。只想处理一条视频时，直接运行上面的命令最方便。
+
+## 输出在哪里
+
+默认按频道名保存在**仓库旁边的 `outputs/`**。上面的示例会生成如下文件，已省略日志和部分元数据。
+
+```text
+工作目录/
+├── youtube_export_content/          # 源码
+└── outputs/
+    └── jawed/                      # 频道名
+        ├── catalog.jsonl           # 视频 ID、标题、时长
+        ├── audio/
+        │   └── jNQXAC9IVRw.webm    # 原始音轨，也可能是 .m4a
+        ├── transcripts/
+        │   └── jNQXAC9IVRw.srt     # 带时间码的字幕
+        └── index/
+            ├── index.md            # 视频链接与处理状态
+            ├── segments.jsonl      # 全频道转写文本
+            ├── audit.jsonl         # 建议回听的时间段
+            ├── recheck.jsonl       # 二次识别结果
+            └── dataset.zip         # 加 --bundle 时生成
+```
+
+**先看一条数据。** JSONL 是每行一个 JSON 对象的文本格式。下面是示例视频中的一条实际记录，为方便阅读展开显示。
+
+```json
+{
+  "video_id": "jNQXAC9IVRw",
+  "start_s": 12.0,
+  "end_s": 15.0,
+  "text": "And that's cool.",
+  "flag": false,
+  "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&t=12s"
+}
+```
+
+这一句位于第 12 到 15 秒。点击[从第 12 秒回放](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=12s)即可核对。搜索时用 `text` 找内容，用 `video_id` 和起止秒数找上下文。`flag: false` 只表示规则没有发现异常，仍可能有听错的词。
+
+`dataset.zip` 包含频道信息、视频目录和索引，**不包含音频或 SRT 文件**。压缩包里有转写全文，分享前请确认内容使用权限和隐私。
+
+## 它是怎么工作的
+
+1. **获取音轨**。yt-dlp 读取频道目录，按视频 ID 下载可用的独立音轨。扩展名取决于来源，示例中的 WebM 文件只有音频。
+2. **本地转写**。FFmpeg 把音轨临时转成 16 kHz 单声道 WAV。[whisper.cpp](https://github.com/ggml-org/whisper.cpp) 识别语音、切分句段并写入 SRT。处理结束后清理临时 WAV，保留原始音轨。
+3. **建立索引**。程序把每条字幕的开始时间转换成 YouTube 回放链接，再合并同一频道的记录。超过 8 秒的空白、异常重复和时间码问题会进入复查清单。空白也可能只是音乐或停顿。
+
+## 批量处理频道
+
+建议先列目录，再选一两条检查效果。把下面的占位符替换为自己的频道链接、实际输出目录名和视频 ID。
+
+```bash
+# 只更新频道目录，不下载音频
 python3 -m videostudy fetch 'https://www.youtube.com/@CHANNEL'
+
+# 从 index/index.md 复制视频 ID，选两条转写，指定中文
 python3 -m videostudy run '频道名' --ids VIDEO_ID_01 VIDEO_ID_02 --language zh
-python3 -m videostudy run '频道名' --review
-python3 -m videostudy index '频道名' --bundle
+
+# 处理本地目录中所有尚未转写的视频，默认自动识别语言
+python3 -m videostudy run '频道名' --bundle
+```
+
+- **频道更新**。重新执行 `fetch` 合并新视频。也可以直接用频道链接执行 `run`，一次完成获取目录和转写。
+- **中断续跑**。再次运行同一命令，程序跳过已有可解析 SRT 的视频。进度按视频保存，中途未完成的单条会重新转写。
+- **更改位置**。给命令加上 `--output "/path/to/outputs"`。后续按频道名操作时也要指定同一路径。
+
+## 复查与自定义检索
+
+### 对可疑片段再听一遍
+
+```bash
+python3 -m videostudy run '频道名' --ids VIDEO_ID_01 --review
+```
+
+程序会截取可疑区间及前后几秒，重新识别并单独保存到 `review/`。对照 `segments.jsonl` 和 `recheck.jsonl` 时，两者的时间都以原视频开头为零点。第二遍识别不会覆盖第一版。
+
+### 按关键词筛选已有转写
+
+```bash
 python3 -m videostudy index '频道名' --topics examples/topics.json --bundle
 ```
 
-- `fetch` 获取或合并目录。频道 ID 用于识别同一频道，重名频道另建目录，改名保留原目录。单条链接导入已有频道后，交互菜单的 all 仍指该频道整个历史目录。
-- `run` 下载音频并用本机 Whisper 识别。默认自动判断语言，已存在可解析 SRT 时跳过。单条失败会继续后续任务并返回非零退出码。可把有权使用的音频放在 audio 下，文件名用视频 ID，扩展名用 m4a、webm、wav、mp3 等小写格式。强制重跑前自行备份并移走对应 SRT。
-- `index` 只读本地素材。可用 `--output 路径` 覆盖默认的同级 outputs 目录。每次重建覆盖机器索引，人工笔记请保存在 index 之外。
+`index` 只读本地素材，不重新下载或转写。可复制 [示例配置](examples/topics.json)，把主题和词表换成自己的内容。
 
-## 数据约定
+```json
+{
+  "工程实践": ["性能优化", "冷启动", "profiling"],
+  "经验复盘": ["踩坑", "教训", "下次会"]
+}
+```
 
-每个频道独立保存。channel.json 记录身份，catalog.jsonl 记录视频列表，audio 存放音轨，transcripts 存放带时间戳的 SRT，review 存放补听片段，logs 存放运行日志。临时 WAV 在转写后自动释放。
+程序按字幕逐条匹配关键词，忽略英文大小写。命中记录写入 `index/matches.jsonl`，并附上匹配的主题。这是文本匹配，不会自动识别同义表达。本次未指定 `--topics` 时，旧匹配文件仍留在本地，但不会放进新压缩包。
 
-| index 内文件 | 用途 |
-| --- | --- |
-| index.md | 视频链接与转写状态 |
-| segments.jsonl | 原始识别条目 |
-| audit.jsonl | 疑似空白、重复或时间异常的片段 |
-| recheck.jsonl | 补听结果，已转换成视频绝对秒数 |
-| matches.jsonl | 指定主题文件时生成的匹配记录 |
-| dataset.zip | 使用 --bundle 时打包目录和索引 |
+## 开发与排查
 
-JSONL 为 UTF-8，每行一个 JSON 对象。以 video_id、start_s、end_s 关联上下文。flag 表示可能需要复查。--review 会对疑似异常区间重新识别，保留两版，不自动合并。识别有误差，尤其是多人叠音、噪声和音乐。不含画面理解、说话人识别或自动生成专业结论。
-
-关键词配置是主题名到词表的映射，采用不区分大小写的子串匹配。省略 --topics 时保留先前的 matches.jsonl，但本次压缩包不包含它。需要更复杂的分析时，单独编写读取 segments.jsonl 的程序。按频道保存自定义配置、案例、总结和输出，不必改动核心代码。
-
-## 开发与发布
-
-catalog.py 管理目录，media.py 调用音频工具，transcript.py 解析和检查时间码，export.py 生成索引，__main__.py 调度命令。运行 `python3 -B -m unittest discover -s tests` 执行离线测试。
-
-只将 video-study 作为代码仓库。模型、二进制、频道素材、日志、人工标注及个人配置请留在仓库外。数据包包含转写正文，分享前检查隐私与使用权限。发布前由作者选择许可证。
+- 查看命令参数可运行 `python3 -m videostudy --help`。运行离线测试用 `python3 -B -m unittest discover -s tests`。
+- 某条视频失败时，查看频道下的 `logs/<视频ID>.log`。若已有合法取得的音频，可将它保存为 `audio/<视频ID>.m4a` 等支持的格式，再按目录中的 ID 执行 `run`。
+- 同一频道请一次运行一个任务。重建索引会更新机器生成的文件，个人笔记请放在 `index/` 之外。
