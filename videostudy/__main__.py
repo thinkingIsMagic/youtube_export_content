@@ -21,7 +21,14 @@ def main():
     parser.add_argument('--topics', type=Path, help='Optional JSON keyword mapping')
     parser.add_argument('--review', action='store_true', help='Retry suspicious intervals')
     parser.add_argument('--bundle', action='store_true', help='Package derived data in a ZIP')
+    parser.add_argument('--ocr', action='store_true', help='Scan on-screen text using macOS Vision')
+    parser.add_argument('--fps', type=float, default=1, help='OCR samples per second (0.1 to 5)')
+    parser.add_argument('--ocr-languages', default='zh-Hans,zh-Hant,en-US')
     args = parser.parse_args()
+    if not 0.1 <= args.fps <= 5:
+        parser.error('--fps must be between 0.1 and 5')
+    if args.ocr and args.action != 'run':
+        parser.error('--ocr requires run')
     root = args.output.expanduser().resolve()
     if args.action != 'run' and (args.review or args.ids):
         parser.error('--review and --ids require run')
@@ -53,6 +60,13 @@ def main():
                 except (OSError, ValueError, SubprocessError) as exc:
                     failures.append(vid)
                     print(f'{vid}: {exc}', file=sys.stderr)
+                if args.ocr:
+                    from . import visual
+                    try:
+                        visual.process(folder, vid, args.fps, args.ocr_languages)
+                    except (OSError, ValueError, SubprocessError) as exc:
+                        failures.append(vid + '/ocr')
+                        print(f'{vid} OCR: {exc}', file=sys.stderr)
         export(folder, args.topics)
         if args.bundle:
             bundle(folder, bool(args.topics))

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Study · 音画检索</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f7f3;color:#183934;margin:0;font:16px/1.65 system-ui,sans-serif}
+header{background:#103932;color:#fff;padding:32px 5% 24px}
+main,header>div{max-width:1050px;margin:auto}
+main{width:90%;padding-bottom:80px}h1{font-size:clamp(24px,4vw,38px);line-height:1.3;margin:10px 0}
+header small{letter-spacing:2px;color:#addec6}header span{color:#d6ebe2}
+nav{display:flex;gap:9px;position:sticky;top:0;background:#f6f7f3;padding:16px 0;flex-wrap:wrap}
+select,input,button{border:1px solid #c4d4cc;background:white;color:inherit;padding:10px;border-radius:7px;font:inherit;min-width:0}
+input,#video{flex:1 1 240px}button{cursor:pointer;padding:5px 13px}button:disabled{opacity:.4}
+aside{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 14px}#status{flex:1;font-size:14px}
+article{padding:13px 0;display:grid;grid-template-columns:100px 100px 1fr;gap:10px;border-top:1px solid #dde2dd;align-items:start}
+a{color:#16654f;text-underline-offset:3px;font-variant-numeric:tabular-nums}
+p{margin:0;overflow-wrap:anywhere}small,details{color:#60736e;font-size:13px}summary{cursor:pointer}
+b{background:#e1eee6;color:#266550;font-weight:500;text-align:center;font-size:13px;padding:3px;border-radius:5px}
+b.screen_candidate{background:#f9e8cc;color:#955813}mark{background:#ffe78f}
+@media(max-width:640px){article{grid-template-columns:90px 100px 1fr}article div{grid-column:1/-1}nav{gap:5px}input,select{font-size:14px;padding:8px}}
+</style>
+<header><div><small>VIDEO STUDY　/　音画检索</small><h1 id="title"></h1><span id="stats"></span></div></header>
+<main>
+<nav><select id="video" aria-label="视频"></select><select id="type" aria-label="内容类型">
+<option value="core">口述 + 画面补充</option><option value="screen_candidate">仅画面补充候选</option><option value="speech">仅口述</option><option value="screen">全部画面文字</option><option value="all">全部记录</option></select>
+<select id="region" aria-label="画面范围"><option value="0">全画面</option><option value="260">隐藏左侧评论区</option><option value="middle">只看中间区域</option></select>
+<input type="search" id="query" placeholder="在当前范围内搜索…" aria-label="搜索内容"></nav>
+<details><summary>怎么读这些记录？</summary>点击时间跳转到 YouTube。默认隐藏疑似重复字幕、常驻文字和部分低置信结果，切换“全部记录”和“全画面”可恢复。区域筛选按文字左边界估算，可能误隐藏正文，口述不受影响。画面补充仅表示附近转写中未找到相似文字，可能包括错字、聊天截图、广告或字幕。短暂闪过的内容可能漏采。时间为近似定位。</details>
+<aside><span id="status"></span><button id="prev">上一页</button><button id="next">下一页</button></aside>
+<section id="list"></section></main>
+<script>
+const [channel, items, rows]=/*DATA*/;
+const el=id=>document.getElementById(id), labels={speech:"口述",screen_candidate:"画面补充",speech_overlap:"疑似字幕",persistent:"常驻文字",uncertain:"待核对"};
+el("title").textContent=channel;
+el("stats").textContent=items.length+" 条视频 · "+rows.filter(r=>r[3]==="speech").length+" 条语音 · "+rows.filter(r=>r[3]!=="speech").length+" 条画面文字";
+const video=el("video"), type=el("type"), query=el("query");
+video.add(new Option("全部视频",""));
+items.forEach((v,i)=>video.add(new Option((i+1)+" · "+v.title,i)));
+let page=0, hits=[], timer;
+function search(){
+ const term=query.value.trim().toLowerCase(), group=type.value;
+ hits=rows.filter(([i,a,b,k,t,x])=>(!video.value||+video.value===i)&&
+ (k==="speech"||el("region").value==="0"||(el("region").value==="middle"?(x>=255&&x<705):x>=260))&&
+ (group==="all"||group===k||(group==="screen"&&k!=="speech")||(group==="core"&&(k==="speech"||k==="screen_candidate")))&&t.toLowerCase().includes(term));
+ page=0;show();
+}
+function time(t){return [Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(x=>String(x).padStart(2,"0")).join(":")}
+function node(parent,tag,text){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
+function show(){
+ const list=el("list");list.replaceChildren();
+ el("status").textContent=hits.length+" 条 · "+(page+1)+" / "+Math.max(1,Math.ceil(hits.length/80))+" 页";
+ el("prev").disabled=page===0;el("next").disabled=(page+1)*80>=hits.length;
+ let last=-1;
+ for(const [i,a,b,k,t,c] of hits.slice(page*80,page*80+80)){
+ const row=node(list,"article",""), link=node(row,"a",time(a));
+ link.href="https://www.youtube.com/watch?v="+encodeURIComponent(items[i].video_id)+"&t="+Math.floor(a)+"s";
+ link.target="_blank";link.rel="noopener noreferrer";
+ const tag=node(row,"b",labels[k]);tag.className=k;
+ const d=node(row,"div","");if(i!==last)node(d,"small",items[i].title);last=i;
+ const p=node(d,"p",""), q=query.value.trim(), at=t.toLowerCase().indexOf(q.toLowerCase());
+ if(q&&at>=0){p.append(t.slice(0,at));node(p,"mark",t.slice(at,at+q.length));p.append(t.slice(at+q.length))}else p.textContent=t;
+ }
+}
+video.onchange=type.onchange=el("region").onchange=search;query.oninput=()=>{clearTimeout(timer);timer=setTimeout(search,120)};
+el("prev").onclick=()=>{page--;show();window.scrollTo(0,0)};el("next").onclick=()=>{page++;show();window.scrollTo(0,0)};
+search();
+</script></html>

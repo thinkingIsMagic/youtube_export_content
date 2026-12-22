@@ -56,6 +56,11 @@ def export(folder, config=None):
         save(out / f'{name}.jsonl', json_lines(data))
     if config:
         save(out / 'matches.jsonl', json_lines(matches))
+    if (folder / 'ocr').exists():
+        from .timeline import timeline
+        timeline(folder, catalog, link)
+        from .reader import render
+        render(folder)
     print(folder, summary)
 
 
@@ -65,6 +70,9 @@ def bundle(folder, include_topics=False):
 
     names = ['catalog.jsonl', 'channel.json', 'index/index.md', 'index/segments.jsonl',
              'index/recheck.jsonl', 'index/audit.jsonl']
+    if (folder / 'ocr').exists():
+        names.append('index/reader.html')
+        names.extend('index/' + name + '.jsonl' for name in ('screen', 'timeline', 'coverage'))
     if include_topics:
         names.append('index/matches.jsonl')
     target = folder / 'index' / 'dataset.zip'

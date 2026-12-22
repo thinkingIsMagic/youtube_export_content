@@ -16,5 +16,7 @@ open "../outputs/$source/index/index.md"
 read 'ids?输入视频 ID，用空格分隔。all 处理该频道目录全部视频，回车退出：'
 [[ -z "$ids" ]] && exit 0
 args=(run "$source")
+read 'choice?同时下载视频画面并识别屏幕文字？[y/N] '
+[[ "$choice" == [yY] ]] && args+=(--ocr)
 [[ "$ids" != all ]] && args+=(--ids ${=ids})
 exec python3 -B -m videostudy "${args[@]}"
