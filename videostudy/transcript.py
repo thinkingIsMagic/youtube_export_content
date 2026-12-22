@@ -33,8 +33,17 @@ def suspect(start, end, text):
 
 def intervals(rows, duration):
     spans = []
+    previous, count, first = None, 0, 0
     cursor = 0
     for start, end, text in rows:
+        key = re.sub(r'[\W_]', '', text.casefold())
+        if key and key == previous and start-cursor < 1.5:
+            count += 1
+        else:
+            first, count = start, 1
+        previous = key
+        if count >= 4:
+            spans.append((first, end))
         if start - cursor > 8:
             spans.append((cursor, start))
         if suspect(start, end, text):
@@ -43,7 +52,7 @@ def intervals(rows, duration):
     if duration - cursor > 8:
         spans.append((cursor, duration))
     merged = []
-    for start, end in spans:
+    for start, end in sorted(spans):
         a, b = max(0, int(start) - 4), min(int(duration + .999), int(end) + 4)
         if a >= b:
             continue

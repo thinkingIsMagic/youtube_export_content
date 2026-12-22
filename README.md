@@ -6,12 +6,12 @@
 
 | 你想做什么 | 打开哪个文件 |
 | --- | --- |
-| 听原声，离线核对一句话 | `audio/` 下的音频文件 |
-| 在播放器里加载字幕 | `transcripts/` 下的 SRT 字幕文件 |
-| 跨视频搜索，或交给脚本和 AI 分析 | `index/segments.jsonl` |
-| 查看频道里哪些视频已经转写 | `index/index.md` |
+| 听原声，离线核对一句话 | `01 原始媒体/音频/` 下的音频文件 |
+| 在播放器里加载字幕 | `.videostudy/transcripts/` 下的 SRT 字幕文件 |
+| 跨视频搜索，或交给脚本和 AI 分析 | `02 文本成果/数据集/校订语音.jsonl` |
+| 查看频道里哪些视频已经转写 | `02 文本成果/目录.md` |
 
-> 在 macOS 上添加 `--ocr` 可以同时识别画面文字。适合提取幻灯片、聊天截图或只在屏幕上出现的提示。工具不解释人物动作、不区分说话人，也不自动推断内容含义。
+> 在 macOS 上添加 `--ocr` 可以同时识别画面文字。适合提取幻灯片、聊天截图或只在屏幕上出现的提示。工具不解释人物动作、默认不区分说话人，也不自动推断内容含义。
 
 ## 快速开始
 
@@ -60,18 +60,17 @@ python3 -m videostudy run 'https://www.youtube.com/watch?v=jNQXAC9IVRw' --bundle
 ├── youtube_export_content/          # 源码
 └── outputs/
     └── jawed/                      # 频道名
-        ├── catalog.jsonl           # 视频 ID、标题、时长
-        ├── audio/
-        │   └── jNQXAC9IVRw.webm    # 原始音轨，也可能是 .m4a
-        ├── transcripts/
-        │   └── jNQXAC9IVRw.srt     # 带时间码的字幕
-        └── index/
-            ├── index.md            # 视频链接与处理状态
-            ├── segments.jsonl      # 全频道转写文本
-            ├── audit.jsonl         # 建议回听的时间段
-            ├── recheck.jsonl       # 二次识别结果
-            └── dataset.zip         # 加 --bundle 时生成
+        ├── 01 原始媒体/
+        │   ├── 音频/               # 原始音轨
+        │   └── 视频/               # 启用 OCR 时保留画面流
+        └── 02 文本成果/
+            ├── 目录.md
+            ├── 口述全文.md         # 只读校订语音
+            ├── 逐条稿/             # 带时间的口述和画面文字
+            └── 数据集/             # 首轮、复识、校订记录与来源
 ```
+
+隐藏目录 `.videostudy/` 保存续跑状态、日志、字幕与索引。工具首次处理旧版频道时会移动已知工作文件，遇到同名冲突会停止。个人笔记请另存，重建时会更新生成的稿件。若要迁移至另一台机器，请复制包含隐藏目录的整个频道。
 
 **先看一条数据。** JSONL 是每行一个 JSON 对象的文本格式。下面是示例视频中的一条实际记录，为方便阅读展开显示。
 
@@ -88,7 +87,7 @@ python3 -m videostudy run 'https://www.youtube.com/watch?v=jNQXAC9IVRw' --bundle
 
 这一句位于第 12 到 15 秒。点击[从第 12 秒回放](https://www.youtube.com/watch?v=jNQXAC9IVRw&t=12s)即可核对。搜索时用 `text` 找内容，用 `video_id` 和起止秒数找上下文。`flag: false` 只表示规则没有发现异常，仍可能有听错的词。
 
-`dataset.zip` 包含频道信息、视频目录和索引，**不包含音频或 SRT 文件**。压缩包里有转写全文，分享前请确认内容使用权限和隐私。
+`.videostudy/index/dataset.zip` 包含频道信息、视频目录和索引，**不包含音频或 SRT 文件**。压缩包里有转写全文，分享前请确认内容使用权限和隐私。
 
 ## 它是怎么工作的
 
@@ -104,15 +103,15 @@ python3 -m videostudy run 'https://www.youtube.com/watch?v=jNQXAC9IVRw' --bundle
 python3 -m videostudy run 'https://www.youtube.com/watch?v=jNQXAC9IVRw' --ocr --fps 1 --bundle
 ```
 
-打开频道下的 **`index/reader.html`** 即可离线搜索，按频道内的视频、来源、屏幕区域筛选，点击时间联网回放。默认视图仅显示口述和可能额外出现的画面文字。机器可能把人名、角标、评论或识别错误当作提示，请以原画面为准。
+打开频道下的 **`.videostudy/index/reader.html`** 即可离线搜索，按频道内的视频、来源、屏幕区域筛选，点击时间联网回放。默认视图仅显示口述和可能额外出现的画面文字。机器可能把人名、角标、评论或识别错误当作提示，请以原画面为准。
 
 | 文件 | 内容 |
 | --- | --- |
-| `video/` | 本地画面流，可能没有声音。占用空间取决于素材长度和清晰度 |
-| `ocr/` | 每条视频的抽样统计与连续重复文字合并结果 |
-| `index/screen.jsonl` | 全部识别行，含时间、置信度和位置 |
-| `index/timeline.jsonl` | 同一视频内按时间排列的口述和画面文字 |
-| `index/coverage.jsonl` | 每条视频的口述条数、抽样率、帧数与识别行数 |
+| `01 原始媒体/视频/` | 本地画面流，可能没有声音。占用空间取决于素材长度和清晰度 |
+| `.videostudy/ocr/` | 每条视频的抽样统计与连续重复文字合并结果 |
+| `.videostudy/index/screen.jsonl` | 全部识别行，含时间、置信度和位置 |
+| `.videostudy/index/timeline.jsonl` | 同一视频内按时间排列的口述和画面文字 |
+| `.videostudy/index/coverage.jsonl` | 每条视频的口述条数、抽样率、帧数与识别行数 |
 
 - 默认每秒抽一帧。短提示可设 `--fps 2`，长录播可设 `--fps 0.5`。两帧之间出现又消失的文字可能漏掉。OCR 起止时间是抽样估计。`box` 依次表示左、上、宽、高，取画面宽高的千分比。
 - 默认识别简体中文、繁体中文和英语，可传 `--ocr-languages zh-Hans,en-US`。调整语言或抽样率会重新扫描选中视频。已有语音转写会复用，画面失败不删除语音。仅用 `index` 可离线重建检索页。
@@ -126,7 +125,7 @@ python3 -m videostudy run 'https://www.youtube.com/watch?v=jNQXAC9IVRw' --ocr --
 # 只更新频道目录，不下载音频
 python3 -m videostudy fetch 'https://www.youtube.com/@CHANNEL'
 
-# 从 index/index.md 复制视频 ID，选两条转写，指定中文
+# 从 02 文本成果/数据集/catalog.jsonl 复制视频 ID，选两条转写，指定中文
 python3 -m videostudy run '频道名' --ids VIDEO_ID_01 VIDEO_ID_02 --language zh
 
 # 处理本地目录中所有尚未转写的视频，默认自动识别语言
@@ -145,7 +144,28 @@ python3 -m videostudy run '频道名' --bundle
 python3 -m videostudy run '频道名' --ids VIDEO_ID_01 --review
 ```
 
-程序会截取可疑区间及前后几秒，重新识别并单独保存到 `review/`。对照 `segments.jsonl` 和 `recheck.jsonl` 时，两者的时间都以原视频开头为零点。第二遍识别不会覆盖第一版。
+程序会截取可疑区间及前后几秒，重新识别并单独保存到 `.videostudy/review/`。对照 `segments.jsonl` 和 `recheck.jsonl` 时，两者的时间都以原视频开头为零点。第二遍识别不会覆盖第一版。校订稿优先尝试修复长空白、乱码和连续循环，保留所有候选供核对。长句和有歧义的片段会标记待核。校订文本可能仍有错误，异常区间包含回听所需的前后文，不能直接视作丢失时长。
+
+### 校订与说话人
+
+可用 `--terms examples/game-terms.json` 指定领域词表，格式为标准词对应误识列表。仅在附近的底部画面文字支持且上下文匹配时替换，其余写到 `search_aliases` 供检索。频道保存一份词表副本，后续离线重建时复用。阅读稿与 `校订语音.jsonl` 同步，离线 HTML 和主题匹配仍使用首轮语音。
+
+可选的 `--speakers` 使用 sherpa-onnx 在本机分离匿名声音。先在运行工具的 Python 环境安装依赖，再将两个模型放到运行目录。以下以 macOS 为例。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install sherpa-onnx numpy
+models="$HOME/Library/Application Support/VideoStudy/runtime/speakers"
+mkdir -p "$models"
+base=https://github.com/k2-fsa/sherpa-onnx/releases/download
+curl -fL "$base/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2" -o "$models/seg.tar.bz2"
+tar -xOf "$models/seg.tar.bz2" sherpa-onnx-pyannote-segmentation-3-0/model.onnx > "$models/seg.onnx"
+curl -fL "$base/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx" -o "$models/emb.onnx"
+python3 -m videostudy run '频道名' --speakers --review
+```
+
+`Speaker 1-A` 表示第一个十分钟内的匿名声音。为限制内存，每十分钟独立分组。多人重叠、音乐或剪辑可能引起错分。标签不表示身份、性别或角色。更换模型时请为旧的 `.videostudy/speakers/` 目录另取名字再重跑。
 
 ### 按关键词筛选已有转写
 
@@ -162,10 +182,10 @@ python3 -m videostudy index '频道名' --topics examples/topics.json --bundle
 }
 ```
 
-程序按字幕逐条匹配关键词，忽略英文大小写。命中记录写入 `index/matches.jsonl`，并附上匹配的主题。这是文本匹配，不会自动识别同义表达。本次未指定 `--topics` 时，旧匹配文件仍留在本地，但不会放进新压缩包。
+程序按字幕逐条匹配关键词，忽略英文大小写。命中记录写入 `.videostudy/index/matches.jsonl`，并附上匹配的主题。这是文本匹配，不会自动识别同义表达。本次未指定 `--topics` 时，旧匹配文件仍留在本地，但不会放进新压缩包。
 
 ## 开发与排查
 
 - 查看命令参数可运行 `python3 -m videostudy --help`。运行离线测试用 `python3 -B -m unittest discover -s tests`。
-- 某条视频失败时，查看频道下的 `logs/<视频ID>.log`。若已有合法取得的音频，可将它保存为 `audio/<视频ID>.m4a` 等支持的格式，再按目录中的 ID 执行 `run`。
-- 同一频道请一次运行一个任务。重建索引会更新机器生成的文件，个人笔记请放在 `index/` 之外。
+- 某条视频失败时，查看频道下的 `.videostudy/logs/<视频ID>.log`。若已有合法取得的音频，可将它保存为 `01 原始媒体/音频/<视频ID>.m4a` 等支持的格式，再按目录中的 ID 执行 `run`。
+- 同一频道请一次运行一个任务。重建索引会更新机器生成的文件，个人笔记请放在 `.videostudy/index/` 之外。

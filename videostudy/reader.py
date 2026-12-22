@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from .catalog import save
+from .layout import channel
 
 
 def render(folder):
@@ -13,6 +14,6 @@ def render(folder):
         row = json.loads(line)
         entries.append([position[row['video_id']], row['start_s'], row['end_s'],
                         row['kind'], row['text'], row.get('box', [None])[0]])
-    data = json.dumps([folder.name, catalog, entries], ensure_ascii=False, separators=(',', ':'))
+    data = json.dumps([channel(folder).name, catalog, entries], ensure_ascii=False, separators=(',', ':'))
     template = Path(__file__).with_name('reader.html').read_text(encoding='utf8')
     save(index / 'reader.html', template.replace('/*DATA*/', data.replace('<', r'\u003c')))

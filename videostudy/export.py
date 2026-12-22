@@ -1,6 +1,7 @@
 """Build neutral, searchable files. Never overwrite human-authored results."""
 import json
 from .catalog import load, save
+from .layout import channel
 from .transcript import read, suspect, intervals
 
 
@@ -51,7 +52,7 @@ def export(folder, config=None):
         for a, b in intervals(rows, duration):
             audit.append(dict(video_id=vid, start_s=a, end_s=b, url=link(vid, a)))
     summary = f'{done}/{len(catalog)} transcribed, {len(segments)} cues'
-    save(out / 'index.md', '# ' + folder.name + '\n\n' + summary + '\n\n' + '\n'.join(report))
+    save(out / 'index.md', '# ' + channel(folder).name + '\n\n' + summary + '\n\n' + '\n'.join(report))
     for name, data in [('segments', segments), ('recheck', checks), ('audit', audit)]:
         save(out / f'{name}.jsonl', json_lines(data))
     if config:
@@ -61,7 +62,7 @@ def export(folder, config=None):
         timeline(folder, catalog, link)
         from .reader import render
         render(folder)
-    print(folder, summary)
+    print(channel(folder), summary)
 
 
 def bundle(folder, include_topics=False):
@@ -80,4 +81,9 @@ def bundle(folder, include_topics=False):
     with ZipFile(tmp, 'w', compression=ZIP_DEFLATED) as archive:
         for name in names:
             archive.write(folder / name, name)
+        from .layout import OUTPUT
+        for name in ('校订语音', '校订与待核', '说话区间'):
+            path = channel(folder) / OUTPUT / '数据集' / (name+'.jsonl')
+            if path.exists():
+                archive.write(path, 'index/'+path.name)
     tmp.replace(target)

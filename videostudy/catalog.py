@@ -29,6 +29,10 @@ def channel_folder(root, name, key):
         raise ValueError('Missing or invalid channel ID')
     root.mkdir(parents=True, exist_ok=True)
     for folder in root.iterdir():
+        if folder.is_symlink():
+            continue
+        if (folder / '.videostudy').is_dir():
+            folder = folder / '.videostudy'
         meta = folder / 'channel.json'
         if not folder.is_symlink() and meta.is_file():
             if json.loads(meta.read_text(encoding='utf-8'))['id'] == key:

@@ -12,11 +12,13 @@ if [[ "$source" == https://* ]]; then
   [[ -z "$source" ]] && exit 0
 fi
 python3 -B -m videostudy index "$source" || exit 1
-open "../outputs/$source/index/index.md"
+open "../outputs/$source/02 文本成果/目录.md"
 read 'ids?输入视频 ID，用空格分隔。all 处理该频道目录全部视频，回车退出：'
 [[ -z "$ids" ]] && exit 0
-args=(run "$source")
+args=(run "$source" --review)
 read 'choice?同时下载视频画面并识别屏幕文字？[y/N] '
 [[ "$choice" == [yY] ]] && args+=(--ocr)
+read 'diar?是否标注匿名说话人（需安装模型）？[y/N] '
+[[ "$diar" == [yY] ]] && args+=(--speakers)
 [[ "$ids" != all ]] && args+=(--ids ${=ids})
 exec python3 -B -m videostudy "${args[@]}"

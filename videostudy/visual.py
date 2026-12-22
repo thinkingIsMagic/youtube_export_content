@@ -22,7 +22,8 @@ def engine():
 
 
 def video(folder, vid, log):
-    base = folder / 'video'
+    from .layout import media_path
+    base = media_path(folder, 'video')
     base.mkdir(exist_ok=True)
     for ext in ('mp4', 'webm', 'mkv', 'mov'):
         path = base / f'{vid}.{ext}'

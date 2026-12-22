@@ -31,7 +31,8 @@ def discover(url):
 
 
 def audio(folder, vid, log):
-    dest = folder / 'audio'
+    from .layout import media_path
+    dest = media_path(folder, 'audio')
     dest.mkdir(exist_ok=True)
     for ext in ('m4a', 'webm', 'mp3', 'wav', 'opus', 'flac', 'mp4', 'mkv'):
         source = dest / f'{vid}.{ext}'
